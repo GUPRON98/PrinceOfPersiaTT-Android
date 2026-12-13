@@ -1,0 +1,11 @@
+Created-By: Abribus
+Manifest-Version: 1.0
+MIDlet-Data-Size: 4096
+MicroEdition-Configuration: CLDC-1.0
+MIDlet-Name: Prince Of Persia 3
+MIDlet-Icon: /icon.png
+MIDlet-Vendor: [ANDREW-LVIV] / Gameloft SA
+MIDlet-1: Prince Of Persia 3, /icon.png, b
+MIDlet-Version: 1.0.5
+MicroEdition-Profile: MIDP-2.0
+MIDlet-Info-URL: http://andrew-lviv.net
