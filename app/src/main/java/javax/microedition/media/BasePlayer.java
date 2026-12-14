@@ -2,39 +2,73 @@ package javax.microedition.media;
 
 import android.media.MediaPlayer;
 import javax.microedition.lcdui.ResourceLoader;
-import javax.microedition.media.control.Control;
+import javax.microedition.media.Control;
 import javax.microedition.media.control.VolumeControl;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class BasePlayer implements Player, VolumeControl {
+    public static volatile boolean globalMuted = false;
+
+    private static final ExecutorService audioExecutor = Executors.newSingleThreadExecutor();
+
     private byte[] data;
-    private int volume = 100;
-    private int loopCount = 1;
-    private int state = UNREALIZED;
-    private long mediaTime = 0;
-    private ArrayList<PlayerListener> listeners = new ArrayList<>();
+    private String contentType = "audio/midi";
+    private volatile int volume = 100;
+    private volatile int loopCount = 1;
+    private volatile int state = UNREALIZED;
+    private volatile long mediaTime = 0;
+    private final ArrayList<PlayerListener> listeners = new ArrayList<>();
 
     private static MediaPlayer activeMp;
     private static BasePlayer activeOwner;
-    private static File tempMidiFile;
 
     public BasePlayer(InputStream is, String type) {
+        if (type != null && !type.isEmpty()) {
+            this.contentType = type;
+        }
         try {
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            int read;
-            while ((read = is.read(buf)) != -1) {
-                baos.write(buf, 0, read);
+            if (is != null) {
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int read;
+                while ((read = is.read(buf)) != -1) {
+                    baos.write(buf, 0, read);
+                }
+                this.data = baos.toByteArray();
+                is.close();
+            } else {
+                this.data = new byte[0];
             }
-            this.data = baos.toByteArray();
-            is.close();
             this.state = UNREALIZED;
         } catch (Exception ignored) {
             this.data = new byte[0];
+        }
+    }
+
+    private String getExtension() {
+        String t = contentType != null ? contentType.toLowerCase() : "";
+        if (t.contains("wav")) return ".wav";
+        if (t.contains("amr")) return ".amr";
+        if (t.contains("mpeg") || t.contains("mp3")) return ".mp3";
+        return ".mid";
+    }
+
+    private void notifyListeners(String event, Object eventData) {
+        ArrayList<PlayerListener> copy;
+        synchronized (listeners) {
+            if (listeners.isEmpty()) return;
+            copy = new ArrayList<>(listeners);
+        }
+        for (PlayerListener l : copy) {
+            try {
+                l.playerUpdate(this, event, eventData);
+            } catch (Throwable ignored) {}
         }
     }
 
@@ -58,7 +92,7 @@ public class BasePlayer implements Player, VolumeControl {
     }
 
     @Override
-    public synchronized void deallocate() {
+    public void deallocate() {
         stop();
         if (state == PREFETCHED) {
             state = REALIZED;
@@ -66,144 +100,153 @@ public class BasePlayer implements Player, VolumeControl {
     }
 
     @Override
-    public synchronized void start() {
-        if (data == null || data.length == 0) return;
-        try {
-            stopActive();
+    public void start() {
+        final byte[] audioData = this.data;
+        if (audioData == null || audioData.length == 0) return;
+        state = STARTED;
 
-            File cacheDir;
-            if (ResourceLoader.appContext != null) {
-                cacheDir = ResourceLoader.appContext.getCacheDir();
-            } else {
-                cacheDir = new File("/sdcard/ai/cache");
-            }
-            cacheDir.mkdirs();
+        // Run MediaPlayer I/O and prepare() asynchronously so game thread NEVER freezes!
+        audioExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (state != STARTED) return;
+                try {
+                    stopActiveInternal();
 
-            if (tempMidiFile == null) {
-                tempMidiFile = new File(cacheDir, "current_audio.mid");
-            }
-            FileOutputStream fos = new FileOutputStream(tempMidiFile);
-            fos.write(data);
-            fos.close();
+                    File cacheDir = ResourceLoader.appContext != null
+                            ? ResourceLoader.appContext.getCacheDir()
+                            : new File("/data/data/com.gameloft.poptt/cache");
+                    cacheDir.mkdirs();
 
-            activeMp = new MediaPlayer();
-            activeMp.setDataSource(tempMidiFile.getAbsolutePath());
-            activeMp.setLooping(loopCount != 1);
-            float vol = volume / 100f;
-            activeMp.setVolume(vol, vol);
-            activeMp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
-                @Override
-                public void onCompletion(MediaPlayer mp) {
-                    BasePlayer p = activeOwner;
-                    if (p != null) {
-                        p.state = PREFETCHED;
-                        for (PlayerListener l : p.listeners) {
-                            l.playerUpdate(p, PlayerListener.END_OF_MEDIA, null);
+                    File tempFile = new File(cacheDir, "poptt_audio" + getExtension());
+                    FileOutputStream fos = new FileOutputStream(tempFile);
+                    fos.write(audioData);
+                    fos.close();
+
+                    MediaPlayer mp = new MediaPlayer();
+                    mp.setDataSource(tempFile.getAbsolutePath());
+                    mp.setLooping(loopCount != 1);
+                    float vol = globalMuted ? 0f : (volume / 100f);
+                    mp.setVolume(vol, vol);
+                    mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                        @Override
+                        public void onCompletion(MediaPlayer completedMp) {
+                            if (activeOwner == BasePlayer.this) {
+                                state = PREFETCHED;
+                                notifyListeners(PlayerListener.END_OF_MEDIA, null);
+                            }
                         }
+                    });
+                    mp.prepare();
+                    if (state != STARTED) {
+                        mp.release();
+                        return;
                     }
-                }
-            });
-            activeMp.prepare();
-            activeMp.start();
-            activeOwner = this;
-            state = STARTED;
-
-            for (PlayerListener l : listeners) {
-                l.playerUpdate(this, PlayerListener.STARTED, null);
+                    mp.start();
+                    activeMp = mp;
+                    activeOwner = BasePlayer.this;
+                    notifyListeners(PlayerListener.STARTED, null);
+                } catch (Throwable ignored) {}
             }
-        } catch (Exception ignored) {}
+        });
     }
 
     @Override
-    public synchronized void stop() {
-        if (activeOwner == this && activeMp != null) {
-            try {
-                activeMp.stop();
-                state = PREFETCHED;
-                for (PlayerListener l : listeners) {
-                    l.playerUpdate(this, PlayerListener.STOPPED, null);
+    public void stop() {
+        state = PREFETCHED;
+        audioExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (activeOwner == BasePlayer.this) {
+                    stopActiveInternal();
+                    notifyListeners(PlayerListener.STOPPED, null);
                 }
-            } catch (Exception ignored) {}
-            stopActive();
-        } else {
-            state = PREFETCHED;
-        }
+            }
+        });
     }
 
-    private static synchronized void stopActive() {
+    private static void stopActiveInternal() {
         if (activeMp != null) {
             try {
-                activeMp.stop();
-            } catch (Exception ignored) {}
+                if (activeMp.isPlaying()) {
+                    activeMp.stop();
+                }
+            } catch (Throwable ignored) {}
             try {
                 activeMp.release();
-            } catch (Exception ignored) {}
+            } catch (Throwable ignored) {}
             activeMp = null;
             activeOwner = null;
         }
     }
 
     @Override
-    public synchronized void close() {
-        if (activeOwner == this) {
-            stopActive();
-        }
+    public void close() {
         state = CLOSED;
         data = null;
-        listeners.clear();
+        synchronized (listeners) {
+            listeners.clear();
+        }
+        audioExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (activeOwner == BasePlayer.this) {
+                    stopActiveInternal();
+                }
+            }
+        });
     }
 
     @Override
     public void setLoopCount(int count) {
         this.loopCount = count;
-        if (activeOwner == this && activeMp != null) {
-            try {
-                activeMp.setLooping(count != 1);
-            } catch (Exception ignored) {}
-        }
+        audioExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (activeOwner == BasePlayer.this && activeMp != null) {
+                    try {
+                        activeMp.setLooping(loopCount != 1);
+                    } catch (Throwable ignored) {}
+                }
+            }
+        });
     }
 
     @Override
     public long setMediaTime(long now) {
         this.mediaTime = now;
-        if (activeOwner == this && activeMp != null) {
-            try {
-                activeMp.seekTo((int) (now / 1000));
-            } catch (Exception ignored) {}
-        }
         return now;
     }
 
     @Override
     public long getMediaTime() {
-        if (activeOwner == this && activeMp != null) {
-            try {
-                return (long) activeMp.getCurrentPosition() * 1000L;
-            } catch (Exception ignored) {}
-        }
         return mediaTime;
     }
 
     @Override
-    public void addPlayerListener(PlayerListener listener) {
-        if (listener != null && !listeners.contains(listener)) {
-            listeners.add(listener);
+    public void addPlayerListener(PlayerListener l) {
+        synchronized (listeners) {
+            if (l != null && !listeners.contains(l)) {
+                listeners.add(l);
+            }
         }
     }
 
     @Override
-    public void removePlayerListener(PlayerListener listener) {
-        if (listener != null) {
-            listeners.remove(listener);
+    public void removePlayerListener(PlayerListener l) {
+        synchronized (listeners) {
+            if (l != null) {
+                listeners.remove(l);
+            }
         }
     }
 
     @Override
     public Control getControl(String controlType) {
-        if ("VolumeControl".equals(controlType)) {
+        if (controlType != null && controlType.contains("VolumeControl")) {
             return this;
         }
-        return null;
+        return this;
     }
 
     @Override
@@ -211,39 +254,45 @@ public class BasePlayer implements Player, VolumeControl {
         return new Control[] { this };
     }
 
-    // VolumeControl implementation
     @Override
     public int getLevel() {
         return volume;
     }
 
     @Override
-    public int setLevel(int level) {
-        this.volume = level;
-        if (activeOwner == this && activeMp != null) {
-            float vol = level / 100f;
-            try {
-                activeMp.setVolume(vol, vol);
-            } catch (Exception ignored) {}
-        }
-        return volume;
+    public int setLevel(final int level) {
+        this.volume = Math.max(0, Math.min(100, level));
+        audioExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (activeOwner == BasePlayer.this && activeMp != null) {
+                    try {
+                        float vol = globalMuted ? 0f : (volume / 100f);
+                        activeMp.setVolume(vol, vol);
+                    } catch (Throwable ignored) {}
+                }
+            }
+        });
+        return this.volume;
     }
 
     @Override
     public boolean isMuted() {
-        return volume == 0;
+        return globalMuted || volume == 0;
     }
 
     @Override
-    public void setMute(boolean mute) {
-        if (mute) {
-            if (activeOwner == this && activeMp != null) {
-                try {
-                    activeMp.setVolume(0, 0);
-                } catch (Exception ignored) {}
+    public void setMute(final boolean mute) {
+        audioExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (activeOwner == BasePlayer.this && activeMp != null) {
+                    try {
+                        float vol = (mute || globalMuted) ? 0f : (volume / 100f);
+                        activeMp.setVolume(vol, vol);
+                    } catch (Throwable ignored) {}
+                }
             }
-        } else {
-            setLevel(volume);
-        }
+        });
     }
 }

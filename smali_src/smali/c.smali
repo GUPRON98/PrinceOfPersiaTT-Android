@@ -434,7 +434,7 @@
     move-exception v0
 
     :goto_4
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     return-void
 .end method
@@ -672,7 +672,7 @@
     move-exception v0
 
     :goto_3
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     return-void
 .end method

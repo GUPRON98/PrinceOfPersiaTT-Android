@@ -1917,7 +1917,7 @@
 
     sput v0, Le;->aQ:I
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     return-void
 .end method
@@ -6614,7 +6614,7 @@
 
     :cond_f
     :goto_9
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
     :try_end_1
     .catch Ljava/lang/Exception; {:try_start_1 .. :try_end_1} :catch_0
 
@@ -7559,7 +7559,7 @@
 
     sput-object p0, Le;->g:[B
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     return-void
 .end method
@@ -8538,7 +8538,7 @@
 
     sput p0, Le;->E:I
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     :cond_18
     :goto_6
@@ -9118,7 +9118,7 @@
 
     :cond_2d
     :goto_f
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
     :try_end_1
     .catch Ljava/lang/Exception; {:try_start_1 .. :try_end_1} :catch_0
 
@@ -10112,7 +10112,7 @@
 
     invoke-static {p0}, Le;->a(Ljava/io/DataInputStream;)V
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     return-void
 .end method
@@ -11506,7 +11506,7 @@
         }
     .end annotation
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     new-instance v0, Ljava/util/Random;
 
@@ -11514,7 +11514,7 @@
 
     sput-object v0, Le;->a:Ljava/util/Random;
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     const-string v0, "/t"
 
@@ -11526,7 +11526,7 @@
 
     sput-object v0, Le;->a:[Ljava/lang/String;
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     invoke-static {}, Le;->e()V
 
@@ -11576,7 +11576,7 @@
 
     invoke-static {v0}, Le;->a(Ljava/io/DataInputStream;)V
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     invoke-static {}, Le;->y()V
 
@@ -11811,7 +11811,7 @@
     goto :goto_0
 
     :cond_0
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     const/16 v0, 0xc8
 
@@ -12186,7 +12186,7 @@
 
     invoke-static {}, Le;->n()V
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     return-void
 .end method
@@ -12703,7 +12703,7 @@
 
     if-ne v0, v1, :cond_14
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     :cond_14
     return-void
@@ -13354,7 +13354,7 @@
 
     invoke-static {v1}, Le;->a(Ljava/io/DataInputStream;)V
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     new-instance v2, Ljava/io/DataInputStream;
 
@@ -13396,7 +13396,7 @@
 
     invoke-static {v1}, Le;->a(Ljava/io/DataInputStream;)V
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
     :try_end_0
     .catch Ljava/lang/Exception; {:try_start_0 .. :try_end_0} :catch_0
 
@@ -13505,7 +13505,7 @@
     goto :goto_1
 
     :sswitch_6
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     invoke-static {v1}, Le;->e(I)V
 
@@ -14576,7 +14576,7 @@
 
     invoke-static {v0}, Le;->j(I)V
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     return-void
 .end method
@@ -17880,14 +17880,14 @@
 
     if-gez v6, :cond_3
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     :cond_3
     sget v2, Le;->a:I
 
     const/16 v3, 0x9
 
-    const-wide/16 v4, 0x50
+    sget-wide v4, Ljavax/microedition/lcdui/Canvas;->frameDelayMs:J
 
     if-ne v2, v3, :cond_4
 
@@ -17902,28 +17902,9 @@
     sub-long/2addr v0, v4
 
     :cond_4
-    :goto_1
-    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
+    invoke-static {v0, v1}, Ljavax/microedition/lcdui/Canvas;->sleepRemaining(J)V
 
-    move-result-wide v2
-
-    sub-long/2addr v2, v0
-
-    cmp-long v6, v2, v4
-
-    if-gez v6, :cond_0
-
-    invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
-
-    move-result-wide v2
-
-    cmp-long v6, v2, v0
-
-    if-ltz v6, :cond_0
-
-    invoke-static {}, Ljava/lang/Thread;->yield()V
-
-    goto :goto_1
+    goto :cond_0
 
     :cond_5
     invoke-virtual {p0}, Le;->b()V
@@ -17995,7 +17976,7 @@
     :cond_2
     invoke-static {}, Le;->j()V
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     return-void
 .end method

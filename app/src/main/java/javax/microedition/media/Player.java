@@ -1,8 +1,6 @@
 package javax.microedition.media;
 
-import javax.microedition.media.control.Control;
-
-public interface Player {
+public interface Player extends Controllable {
     int UNREALIZED = 100;
     int REALIZED = 200;
     int PREFETCHED = 300;
@@ -22,6 +20,4 @@ public interface Player {
     long getMediaTime();
     void addPlayerListener(PlayerListener playerListener);
     void removePlayerListener(PlayerListener playerListener);
-    Control getControl(String controlType);
-    Control[] getControls();
 }

@@ -89,7 +89,7 @@
     invoke-interface {p0}, Ljavax/microedition/media/Player;->stop()V
 
     :cond_2
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     sput v0, Le;->aG:I
     :try_end_0

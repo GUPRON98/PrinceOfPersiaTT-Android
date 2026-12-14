@@ -6951,7 +6951,7 @@
 
     sput-boolean v0, La;->a:Z
 
-    invoke-static {}, Ljava/lang/System;->gc()V
+    nop
 
     return-void
 .end method

@@ -26,7 +26,11 @@ public class Graphics {
     private int currentColor = 0xFF000000;
     private int transX = 0;
     private int transY = 0;
-    private Rect clipRect = new Rect(0, 0, 800, 480);
+    private Rect clipRect = new Rect(0, 0, 352, 416);
+    private final Rect tmpSrcRect = new Rect();
+    private final Rect tmpDstRect = new Rect();
+    private final Matrix tmpMatrix = new Matrix();
+    private final android.graphics.Path tmpPath = new android.graphics.Path();
     private int baseSaveCount;
 
     public Graphics(Image img) {
@@ -41,6 +45,39 @@ public class Graphics {
 
         this.clipRect.set(0, 0, img.getWidth(), img.getHeight());
         this.baseSaveCount = this.canvas.save();
+    }
+
+    public Graphics(Bitmap bitmap) {
+        this.canvas = new Canvas(bitmap);
+        this.paint = new Paint();
+        this.paint.setStyle(Paint.Style.FILL);
+
+        this.textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        this.textPaint.setColor(0xFFFFFFFF);
+        this.textPaint.setTextSize(12f);
+
+        this.clipRect.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
+        this.baseSaveCount = this.canvas.save();
+    }
+
+    public void setBitmap(Bitmap bitmap) {
+        if (bitmap != null) {
+            this.canvas.setBitmap(bitmap);
+            this.clipRect.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
+            this.baseSaveCount = this.canvas.save();
+        }
+    }
+
+    public void reset(int width, int height) {
+        this.transX = 0;
+        this.transY = 0;
+        try {
+            if (this.canvas.getSaveCount() > 1) {
+                this.canvas.restoreToCount(1);
+            }
+        } catch (Throwable ignored) {}
+        this.baseSaveCount = this.canvas.save();
+        this.clipRect.set(0, 0, width, height);
     }
 
     public Canvas getCanvas() {
@@ -206,13 +243,25 @@ public class Graphics {
         else if ((anchor & BOTTOM) != 0) destY -= outH;
 
         if (transform == 0) {
-            Rect srcRect = new Rect(x_src, y_src, x_src + width, y_src + height);
-            Rect destRect = new Rect(destX, destY, destX + width, destY + height);
-            canvas.drawBitmap(srcBmp, srcRect, destRect, null);
+            tmpSrcRect.set(x_src, y_src, x_src + width, y_src + height);
+            tmpDstRect.set(destX, destY, destX + width, destY + height);
+            canvas.drawBitmap(srcBmp, tmpSrcRect, tmpDstRect, null);
             return;
         }
 
-        Matrix m = new Matrix();
+        // J2ME-Loader fast path for TRANS_MIRROR (horizontal flip - used heavily for left-facing sprites!)
+        if (transform == 2) {
+            tmpSrcRect.set(x_src, y_src, x_src + width, y_src + height);
+            tmpDstRect.set(destX, destY, destX + width, destY + height);
+            canvas.save();
+            canvas.scale(-1f, 1f, destX + width * 0.5f, destY);
+            canvas.drawBitmap(srcBmp, tmpSrcRect, tmpDstRect, null);
+            canvas.restore();
+            return;
+        }
+
+        Matrix m = tmpMatrix;
+        m.reset();
         m.postTranslate(-x_src, -y_src);
 
         switch (transform) {
@@ -281,13 +330,13 @@ public class Graphics {
     }
 
     public void fillTriangle(int x1, int y1, int x2, int y2, int x3, int y3) {
-        android.graphics.Path path = new android.graphics.Path();
-        path.moveTo(x1 + transX, y1 + transY);
-        path.lineTo(x2 + transX, y2 + transY);
-        path.lineTo(x3 + transX, y3 + transY);
-        path.close();
+        tmpPath.reset();
+        tmpPath.moveTo(x1 + transX, y1 + transY);
+        tmpPath.lineTo(x2 + transX, y2 + transY);
+        tmpPath.lineTo(x3 + transX, y3 + transY);
+        tmpPath.close();
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(currentColor);
-        canvas.drawPath(path, paint);
+        canvas.drawPath(tmpPath, paint);
     }
 }
